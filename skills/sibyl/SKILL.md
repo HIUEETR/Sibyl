@@ -13,13 +13,13 @@ user-invocable: true
 
 When the user invokes `/sibyl` (especially in a fresh project or to set up/repair Sibyl):
 
-1. Check whether Sibyl is already initialized in the current workspace (look for `.agents/hooks.json`, `.claude/settings.json`, `AGENTS.md`, or `CLAUDE.md` containing Sibyl rules/hooks).
+1. Check whether Sibyl is already initialized in the current workspace (look for `.agents/hooks.json` or `AGENTS.md` containing Sibyl rules/hooks).
 2. If not initialized — or if the user asks to initialize or update Sibyl — locate `scripts/sibyl.mjs` relative to this skill directory and run:
    ```bash
-   node "<path-to-this-skill>/scripts/sibyl.mjs" init --target all --scope workspace --with-mcp
+   node "<path-to-this-skill>/scripts/sibyl.mjs" init --scope workspace --with-mcp
    ```
-   - Narrow `--target antigravity` or `--target claude` if the user specifies a single harness.
-   - Use `--scope global` if the user explicitly asks for machine-wide installation.
+   - By default, workspace initialization writes unified configuration into `.agents/` (`skills/sibyl`, `hooks.json`) and `AGENTS.md`.
+   - Use `--scope global` if the user explicitly asks for machine-wide installation (writes into `~/.agents/`).
    - Add `--update-gitignore` only if the user explicitly asks to append `.sibyl-trash/` to the root `.gitignore` (by default `.sibyl-trash/.gitignore` is auto-created internally).
 3. Verify the installation and report active settings to the user:
    ```bash
@@ -57,4 +57,4 @@ Assuming `<sibyl>` is `node "<path-to-this-skill>/scripts/sibyl.mjs"` (or use th
 
 - **Complex/compound delete denied** (e.g., `cd dir && rm -rf *.log`, `find -delete`, or inline script): resolve concrete paths first, then pass explicit paths to `<sibyl> trash -- <path1> <path2>`.
 - **Destructive Git operation denied** (`git clean -f`, `git reset --hard`, `git checkout -- <path>`, `git restore <path>`): move untracked files with `<sibyl> trash` or back up tracked changes with `git stash push -u -m "sibyl-backup"`.
-- **Self-protection denied**: never edit or delete `.sibyl-trash`, `.sibyl.json`, `hooks.json`, `.claude/settings.json`, or `sibyl.mjs`.
+- **Self-protection denied**: never edit or delete `.sibyl-trash`, `.sibyl.json`, `hooks.json`, or `sibyl.mjs`.

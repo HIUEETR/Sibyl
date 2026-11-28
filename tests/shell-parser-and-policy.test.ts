@@ -131,6 +131,16 @@ describe("shell parser and policy analyzer", () => {
         config: cfg,
         runtimePath,
       }).action
+    ).toBe("allow");
+
+    expect(
+      evaluateFileWrite({
+        targetPath: path.join(os.homedir(), ".agents", "hooks.json"),
+        cwd: workspaceRoot,
+        workspaceRoot,
+        config: cfg,
+        runtimePath,
+      }).action
     ).toBe("deny");
 
     expect(

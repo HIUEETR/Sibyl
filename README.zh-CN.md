@@ -17,7 +17,7 @@ Agent Harness 通常在本地电脑拥有较高的文件系统与 Shell 权限�
 
 - **无人值守优先**：默认不触发交互式 `force_ask` / `ask` 审核弹窗，确保长时间自动化任务流畅推进。
 - **软链接与跨盘安全**：全程使用 `lstat` 识别符号链接与 Windows 目录联接，只移走链接本身，绝不穿透破坏原目标内容；跨盘出现 `EXDEV` 时自动回退为保留软链接的递归复制、完整性校验与源路径清理。
-- **防篡改自保护**：同时拦截 Shell 命令与文件写/改工具（`write_file`、`edit_file`、`Write`、`Edit`、`MultiEdit`），禁止模型修改或删除 `.sibyl-trash`、`.sibyl.json`、`hooks.json`、`.claude/settings.json` 与 `sibyl.mjs`。
+- **防篡改自保护**：同时拦截 Shell 命令与文件写/改工具（`write_file`、`edit_file`、`Write`、`Edit`、`MultiEdit`），禁止模型修改或删除 `.sibyl-trash`、`.sibyl.json`、`hooks.json` 与 `sibyl.mjs`。
 - **单文件零运行时依赖**：CLI、Hook 适配器、`init` 安装器与 stdio MCP Server 全部打包为 `skills/sibyl/scripts/sibyl.mjs`（支持 Node >= 18）。
 
 ## 快速开始
@@ -35,7 +35,7 @@ npx skills add HIUEETR/Sibyl
 也可以直接通过 `npx` 运行单文件 CLI 完成项目初始化：
 
 ```bash
-npx github:HIUEETR/Sibyl init --target all --scope workspace --with-mcp
+npx github:HIUEETR/Sibyl init --scope workspace --with-mcp
 ```
 
 ### 方式二：从源码构建并本地初始化
@@ -47,15 +47,15 @@ pnpm install
 pnpm run build
 ```
 
-在任意目标项目根目录一键初始化 Sibyl（支持 `antigravity`、`claude` 或 `all`）：
+在任意目标项目根目录一键初始化 Sibyl（统一写入 `.agents/` 与 `AGENTS.md`，并通过 `hook --harness auto` 兼容 Antigravity、Claude 与通用 Harness）：
 
 ```bash
-node skills/sibyl/scripts/sibyl.mjs init --target all --scope workspace --with-mcp
+node skills/sibyl/scripts/sibyl.mjs init --scope workspace --with-mcp
 ```
 
 `init` 常用可选参数：
 
-- `--scope global`：安装到用户全局目录（`~/.gemini/config/` 与 `~/.claude/`）。
+- `--scope global`：安装到用户全局目录（`~/.agents/`）。
 - `--update-gitignore`：额外将 `.sibyl-trash/` 追加到项目根 `.gitignore`。
 - `--with-mcp`：输出可直接填入配置的 stdio MCP Server 片段。
 
@@ -68,7 +68,7 @@ sibyl list [--scope workspace|global|all] [--limit <n>] [--cwd <dir>] [--json]
 sibyl restore <id> [--to <dest>] [--overwrite] [--cwd <dir>] [--json]
 sibyl purge [--scope workspace|global|all] [--dry-run] [--cwd <dir>] [--json]
 sibyl hook [--harness auto|antigravity|claude|generic]
-sibyl init [--target all|antigravity|claude] [--scope workspace|global] [--update-gitignore] [--with-mcp]
+sibyl init [--scope workspace|global] [--update-gitignore] [--with-mcp]
 sibyl mcp [--cwd <dir>]
 sibyl config [--cwd <dir>] [--json]
 ```

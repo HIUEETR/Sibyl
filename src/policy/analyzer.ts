@@ -277,9 +277,7 @@ function commandTouchesProtectedPaths(
           (base === ".sibyl-trash" ||
             base === ".sibyl.json" ||
             base === "sibyl.mjs" ||
-            base === "hooks.json" ||
-            base === "settings.json" ||
-            base === "settings.local.json") &&
+            base === "hooks.json") &&
           lowerRaw.includes(base))) &&
       (/>/.test(rawCommand) ||
         segments.some(

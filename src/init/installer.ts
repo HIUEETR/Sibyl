@@ -3,11 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { toForwardSlashes } from "../core/paths.js";
 
-export type InitTarget = "antigravity" | "claude" | "all";
 export type InitScope = "workspace" | "global";
 
 export interface InitOptions {
-  target: InitTarget;
   scope: InitScope;
   cwd: string;
   updateGitignore?: boolean;
@@ -16,7 +14,6 @@ export interface InitOptions {
 }
 
 export interface InitReport {
-  target: InitTarget;
   scope: InitScope;
   updatedFiles: string[];
   mcpConfig?: Record<string, unknown>;
@@ -94,12 +91,12 @@ function upsertRuleMarkdown(filePath: string, block: string): void {
   fs.writeFileSync(filePath, existing + sep + block + "\n", "utf8");
 }
 
-function installAntigravityHooks(
+function installHooks(
   hooksJsonPath: string,
   runtimeScriptPath: string
 ): void {
   const data = readJsonOrEmpty(hooksJsonPath);
-  const hookCmd = `node "${toForwardSlashes(runtimeScriptPath)}" hook --harness antigravity`;
+  const hookCmd = `node "${toForwardSlashes(runtimeScriptPath)}" hook --harness auto`;
   data["sibyl-guard"] = {
     enabled: true,
     SessionStart: [
@@ -111,7 +108,7 @@ function installAntigravityHooks(
     ],
     PreToolUse: [
       {
-        matcher: "run_command|write_file|edit_file",
+        matcher: "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit",
         hooks: [
           {
             type: "command",
@@ -123,50 +120,6 @@ function installAntigravityHooks(
     ],
   };
   writeJsonPretty(hooksJsonPath, data);
-}
-
-function isSibylClaudeHookGroup(group: unknown): boolean {
-  if (!group || typeof group !== "object") {
-    return false;
-  }
-  const hooks = (group as { hooks?: unknown }).hooks;
-  if (!Array.isArray(hooks)) {
-    return false;
-  }
-  return hooks.some(
-    (h) =>
-      h &&
-      typeof h === "object" &&
-      typeof (h as { command?: unknown }).command === "string" &&
-      (h as { command: string }).command.includes("sibyl.mjs")
-  );
-}
-
-function installClaudeHooks(settingsPath: string, runtimeScriptPath: string): void {
-  const data = readJsonOrEmpty(settingsPath);
-  const hookCmd = `node "${toForwardSlashes(runtimeScriptPath)}" hook --harness claude`;
-  const hooksObj =
-    data.hooks && typeof data.hooks === "object" && !Array.isArray(data.hooks)
-      ? ({ ...(data.hooks as Record<string, unknown>) } as Record<string, unknown>)
-      : {};
-
-  const existingSession = Array.isArray(hooksObj.SessionStart) ? hooksObj.SessionStart : [];
-  const filteredSession = existingSession.filter((g) => !isSibylClaudeHookGroup(g));
-  filteredSession.push({
-    hooks: [{ type: "command", command: hookCmd, timeout: 10 }],
-  });
-  hooksObj.SessionStart = filteredSession;
-
-  const existingPre = Array.isArray(hooksObj.PreToolUse) ? hooksObj.PreToolUse : [];
-  const filteredPre = existingPre.filter((g) => !isSibylClaudeHookGroup(g));
-  filteredPre.push({
-    matcher: "Bash|Write|Edit|MultiEdit",
-    hooks: [{ type: "command", command: hookCmd, timeout: 10 }],
-  });
-  hooksObj.PreToolUse = filteredPre;
-
-  data.hooks = hooksObj;
-  writeJsonPretty(settingsPath, data);
 }
 
 function appendRootGitignore(workspaceRoot: string): boolean {
@@ -189,57 +142,26 @@ export function runInit(opts: InitOptions): InitReport {
   const updatedFiles: string[] = [];
   const workspaceRoot = path.resolve(opts.cwd);
   const homeDir = os.homedir();
-  const targets: Array<"antigravity" | "claude"> =
-    opts.target === "all" ? ["antigravity", "claude"] : [opts.target];
 
-  let lastRuntimeScript = path.join(opts.sourceSkillDir, "scripts", "sibyl.mjs");
+  const baseDir =
+    opts.scope === "workspace"
+      ? path.join(workspaceRoot, ".agents")
+      : path.join(homeDir, ".agents");
+  const skillDest = path.join(baseDir, "skills", "sibyl");
+  if (path.resolve(opts.sourceSkillDir) !== path.resolve(skillDest)) {
+    copyDirRecursive(opts.sourceSkillDir, skillDest);
+    updatedFiles.push(skillDest);
+  }
+  const runtimeScript = path.join(skillDest, "scripts", "sibyl.mjs");
 
-  for (const t of targets) {
-    if (t === "antigravity") {
-      const baseDir =
-        opts.scope === "workspace"
-          ? path.join(workspaceRoot, ".agents")
-          : path.join(homeDir, ".gemini", "config");
-      const skillDest = path.join(baseDir, "skills", "sibyl");
-      if (path.resolve(opts.sourceSkillDir) !== path.resolve(skillDest)) {
-        copyDirRecursive(opts.sourceSkillDir, skillDest);
-        updatedFiles.push(skillDest);
-      }
-      const runtimeScript = path.join(skillDest, "scripts", "sibyl.mjs");
-      lastRuntimeScript = runtimeScript;
+  const hooksPath = path.join(baseDir, "hooks.json");
+  installHooks(hooksPath, runtimeScript);
+  updatedFiles.push(hooksPath);
 
-      const hooksPath = path.join(baseDir, "hooks.json");
-      installAntigravityHooks(hooksPath, runtimeScript);
-      updatedFiles.push(hooksPath);
-
-      if (opts.scope === "workspace") {
-        const agentsMd = path.join(workspaceRoot, "AGENTS.md");
-        upsertRuleMarkdown(agentsMd, buildRuleBlock(runtimeScript));
-        updatedFiles.push(agentsMd);
-      }
-    } else {
-      const baseDir =
-        opts.scope === "workspace"
-          ? path.join(workspaceRoot, ".claude")
-          : path.join(homeDir, ".claude");
-      const skillDest = path.join(baseDir, "skills", "sibyl");
-      if (path.resolve(opts.sourceSkillDir) !== path.resolve(skillDest)) {
-        copyDirRecursive(opts.sourceSkillDir, skillDest);
-        updatedFiles.push(skillDest);
-      }
-      const runtimeScript = path.join(skillDest, "scripts", "sibyl.mjs");
-      lastRuntimeScript = runtimeScript;
-
-      const settingsPath = path.join(baseDir, "settings.json");
-      installClaudeHooks(settingsPath, runtimeScript);
-      updatedFiles.push(settingsPath);
-
-      if (opts.scope === "workspace") {
-        const claudeMd = path.join(workspaceRoot, "CLAUDE.md");
-        upsertRuleMarkdown(claudeMd, buildRuleBlock(runtimeScript));
-        updatedFiles.push(claudeMd);
-      }
-    }
+  if (opts.scope === "workspace") {
+    const agentsMd = path.join(workspaceRoot, "AGENTS.md");
+    upsertRuleMarkdown(agentsMd, buildRuleBlock(runtimeScript));
+    updatedFiles.push(agentsMd);
   }
 
   if (opts.scope === "workspace" && opts.updateGitignore) {
@@ -255,14 +177,13 @@ export function runInit(opts: InitOptions): InitReport {
       mcpServers: {
         sibyl: {
           command: "node",
-          args: [toForwardSlashes(lastRuntimeScript), "mcp"],
+          args: [toForwardSlashes(runtimeScript), "mcp"],
         },
       },
     };
   }
 
   return {
-    target: opts.target,
     scope: opts.scope,
     updatedFiles,
     mcpConfig,

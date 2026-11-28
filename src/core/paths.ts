@@ -46,7 +46,7 @@ export function isFilesystemRoot(p: string): boolean {
   return normalizeForCompare(resolved) === normalizeForCompare(parsed.root);
 }
 
-const WORKSPACE_MARKERS = [".git", ".agents", ".claude", ".sibyl.json"];
+const WORKSPACE_MARKERS = [".git", ".agents", ".sibyl.json"];
 
 export function resolveWorkspaceRoot(cwd: string, explicitWorkspace?: string): string {
   if (explicitWorkspace && explicitWorkspace.trim().length > 0) {
@@ -57,7 +57,7 @@ export function resolveWorkspaceRoot(cwd: string, explicitWorkspace?: string): s
   const startIsHome = normalizeForCompare(start) === homeNorm;
   let current = start;
   while (true) {
-    // Do not treat the user's home directory (~/.claude, ~/.agents) as an implicit workspace for subpaths.
+    // Do not treat the user's home directory (~/.agents) as an implicit workspace for subpaths.
     if (!startIsHome && normalizeForCompare(current) === homeNorm) {
       break;
     }
@@ -136,13 +136,8 @@ export function getProtectedPaths(
     path.join(sibylHome, "config.json"),
     path.join(resolvedWs, ".agents", "hooks.json"),
     path.join(resolvedWs, ".agents", "skills", "sibyl"),
-    path.join(resolvedWs, ".claude", "settings.json"),
-    path.join(resolvedWs, ".claude", "settings.local.json"),
-    path.join(resolvedWs, ".claude", "skills", "sibyl"),
-    path.join(home, ".gemini", "config", "hooks.json"),
-    path.join(home, ".gemini", "config", "skills", "sibyl"),
-    path.join(home, ".claude", "settings.json"),
-    path.join(home, ".claude", "skills", "sibyl"),
+    path.join(home, ".agents", "hooks.json"),
+    path.join(home, ".agents", "skills", "sibyl"),
   ];
   if (config.customTrashDir) {
     list.push(path.resolve(expandHome(config.customTrashDir)));

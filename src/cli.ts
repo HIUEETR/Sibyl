@@ -12,7 +12,7 @@ import {
   trashPaths,
   type TrashScope,
 } from "./core/trash-service.js";
-import { runInit, type InitScope, type InitTarget } from "./init/installer.js";
+import { runInit, type InitScope } from "./init/installer.js";
 import { startMcpServer } from "./mcp/server.js";
 
 function formatBytes(bytes: number): string {
@@ -59,7 +59,7 @@ function printHelp(): void {
       "  sibyl purge [--scope workspace|global|all] [--dry-run] [--cwd <dir>] [--json]",
       "              (Human terminal overrides: --force, --all, --ignore-cooldown, --id <id>)",
       "  sibyl hook [--harness auto|antigravity|claude|generic]",
-      "  sibyl init [--target all|antigravity|claude] [--scope workspace|global] [--update-gitignore] [--with-mcp]",
+      "  sibyl init [--scope workspace|global] [--update-gitignore] [--with-mcp]",
       "  sibyl mcp [--cwd <dir>]",
       "  sibyl config [--cwd <dir>] [--json]",
     ].join("\n")
@@ -103,6 +103,7 @@ function parseFlags(argv: string[]): { flags: Map<string, string | boolean>; pos
             key === "to" ||
             key === "id" ||
             key === "harness" ||
+            // Retained to silently consume legacy `--target <value>` invocations without leaking `<value>` into positional args.
             key === "target")
         ) {
           flags.set(key, next);
@@ -318,17 +319,11 @@ async function main(): Promise<void> {
     }
 
     case "init": {
-      const targetArg = typeof flags.get("target") === "string" ? String(flags.get("target")) : "all";
       const scopeArg =
         typeof flags.get("scope") === "string" ? String(flags.get("scope")) : "workspace";
-      const target: InitTarget =
-        targetArg === "antigravity" || targetArg === "claude" || targetArg === "all"
-          ? targetArg
-          : "all";
       const scope: InitScope = scopeArg === "global" ? "global" : "workspace";
 
       const report = runInit({
-        target,
         scope,
         cwd,
         updateGitignore: Boolean(flags.get("update-gitignore")),
@@ -338,7 +333,7 @@ async function main(): Promise<void> {
       if (asJson) {
         console.log(JSON.stringify(report, null, 2));
       } else {
-        console.log(`Initialized Sibyl (target: ${report.target}, scope: ${report.scope})`);
+        console.log(`Initialized Sibyl (scope: ${report.scope})`);
         for (const f of report.updatedFiles) {
           console.log(`  - ${f}`);
         }

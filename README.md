@@ -17,7 +17,7 @@ Agent Harnesses run with broad filesystem and shell privileges on local machines
 
 - **Unattended-First**: No interactive `force_ask` / `ask` confirmation popups by default, keeping long autonomous tasks moving smoothly.
 - **Symlink & Cross-Drive Safe**: Uses `lstat` so symlinks and Windows directory junctions are moved as links only without dereferencing or deleting targets. Cross-drive `EXDEV` moves fall back to verified recursive copy and safe source cleanup.
-- **Self-Protection**: Guards both Shell commands and file-edit tools (`write_file`, `edit_file`, `Write`, `Edit`, `MultiEdit`) against modifying or deleting `.sibyl-trash`, `.sibyl.json`, `hooks.json`, `.claude/settings.json`, or `sibyl.mjs`.
+- **Self-Protection**: Guards both Shell commands and file-edit tools (`write_file`, `edit_file`, `Write`, `Edit`, `MultiEdit`) against modifying or deleting `.sibyl-trash`, `.sibyl.json`, `hooks.json`, or `sibyl.mjs`.
 - **Single-File Zero Runtime Dependencies**: CLI, Hook adapters, `init` installer, and stdio MCP server all bundle into `skills/sibyl/scripts/sibyl.mjs` (Node >= 18).
 
 ## Quick Start
@@ -35,7 +35,7 @@ After installation, type `/sibyl` in your target project conversation to have th
 You can also run the standalone CLI directly via `npx` to initialize a project:
 
 ```bash
-npx github:HIUEETR/Sibyl init --target all --scope workspace --with-mcp
+npx github:HIUEETR/Sibyl init --scope workspace --with-mcp
 ```
 
 ### Option 2: Build from Source & Local Init
@@ -47,15 +47,15 @@ pnpm install
 pnpm run build
 ```
 
-Initialize Sibyl in any target project workspace (supports `antigravity`, `claude`, or `all`):
+Initialize Sibyl in any target project workspace (installs unified `.agents/` config and `AGENTS.md`, with `hook --harness auto` supporting Antigravity, Claude, and generic harnesses):
 
 ```bash
-node skills/sibyl/scripts/sibyl.mjs init --target all --scope workspace --with-mcp
+node skills/sibyl/scripts/sibyl.mjs init --scope workspace --with-mcp
 ```
 
 Common `init` flags:
 
-- `--scope global`: Install into global user directories (`~/.gemini/config/` and `~/.claude/`).
+- `--scope global`: Install into the global user directory (`~/.agents/`).
 - `--update-gitignore`: Also append `.sibyl-trash/` to the project root `.gitignore`.
 - `--with-mcp`: Output the stdio MCP server configuration snippet.
 
@@ -68,7 +68,7 @@ sibyl list [--scope workspace|global|all] [--limit <n>] [--cwd <dir>] [--json]
 sibyl restore <id> [--to <dest>] [--overwrite] [--cwd <dir>] [--json]
 sibyl purge [--scope workspace|global|all] [--dry-run] [--cwd <dir>] [--json]
 sibyl hook [--harness auto|antigravity|claude|generic]
-sibyl init [--target all|antigravity|claude] [--scope workspace|global] [--update-gitignore] [--with-mcp]
+sibyl init [--scope workspace|global] [--update-gitignore] [--with-mcp]
 sibyl mcp [--cwd <dir>]
 sibyl config [--cwd <dir>] [--json]
 ```

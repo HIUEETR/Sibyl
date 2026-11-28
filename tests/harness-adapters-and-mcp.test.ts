@@ -125,7 +125,7 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
         hook_event_name: "PreToolUse",
         cwd: workspaceRoot,
         tool_name: "Edit",
-        tool_input: { file_path: ".claude/settings.json" },
+        tool_input: { file_path: ".agents/hooks.json" },
       }),
     });
     expect(denyEditRes.status).toBe(0);
@@ -253,28 +253,29 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
       JSON.stringify({ "existing-hook": { enabled: true, PreToolUse: [] } }, null, 2),
       "utf8"
     );
+    const originalClaudeSettings = JSON.stringify(
+      {
+        permissions: { allow: ["Read"] },
+        hooks: {
+          PreToolUse: [{ matcher: "Read", hooks: [{ type: "command", command: "echo ok" }] }],
+        },
+      },
+      null,
+      2
+    );
     fs.writeFileSync(
       path.join(workspaceRoot, ".claude", "settings.json"),
-      JSON.stringify(
-        {
-          permissions: { allow: ["Read"] },
-          hooks: {
-            PreToolUse: [{ matcher: "Read", hooks: [{ type: "command", command: "echo ok" }] }],
-          },
-        },
-        null,
-        2
-      ),
+      originalClaudeSettings,
       "utf8"
     );
     fs.writeFileSync(path.join(workspaceRoot, "AGENTS.md"), "# Team Rules\n", "utf8");
 
     execFileSync(
       process.execPath,
-      [bundlePath, "init", "--target", "all", "--scope", "workspace"],
+      [bundlePath, "init", "--scope", "workspace"],
       { cwd: workspaceRoot, env: { ...process.env, SIBYL_HOME: sibylHome } }
     );
-    // Run a second time to verify idempotency
+    // Run a second time with legacy --target flag to verify idempotency and backward compatibility
     execFileSync(
       process.execPath,
       [bundlePath, "init", "--target", "all", "--scope", "workspace"],
@@ -286,13 +287,16 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
     );
     expect(agyHooks["existing-hook"]).toBeDefined();
     expect(agyHooks["sibyl-guard"]).toBeDefined();
-
-    const claudeSettings = JSON.parse(
-      fs.readFileSync(path.join(workspaceRoot, ".claude", "settings.json"), "utf8")
+    expect(agyHooks["sibyl-guard"].SessionStart[0].command).toContain("hook --harness auto");
+    expect(agyHooks["sibyl-guard"].PreToolUse[0].matcher).toBe(
+      "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit"
     );
-    expect(claudeSettings.permissions).toEqual({ allow: ["Read"] });
-    expect(claudeSettings.hooks.PreToolUse).toHaveLength(2);
-    expect(claudeSettings.hooks.SessionStart).toHaveLength(1);
+
+    expect(
+      fs.readFileSync(path.join(workspaceRoot, ".claude", "settings.json"), "utf8")
+    ).toBe(originalClaudeSettings);
+    expect(fs.existsSync(path.join(workspaceRoot, ".claude", "skills", "sibyl"))).toBe(false);
+    expect(fs.existsSync(path.join(workspaceRoot, "CLAUDE.md"))).toBe(false);
 
     const agentsMd = fs.readFileSync(path.join(workspaceRoot, "AGENTS.md"), "utf8");
     expect(agentsMd).toContain("# Team Rules");
@@ -301,7 +305,42 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
       true
     );
     expect(
-      fs.existsSync(path.join(workspaceRoot, ".claude", "skills", "sibyl", "scripts", "sibyl.mjs"))
+      fs.existsSync(path.join(workspaceRoot, ".agents", "skills", "sibyl", "templates", "hooks.json"))
     ).toBe(true);
+    expect(
+      fs.existsSync(
+        path.join(
+          workspaceRoot,
+          ".agents",
+          "skills",
+          "sibyl",
+          "templates",
+          "claude-settings-hooks.json"
+        )
+      )
+    ).toBe(false);
+  });
+
+  it("installs into ~/.agents only during sibyl init --scope global", () => {
+    const fakeHome = path.join(tmpRoot, "fake-home");
+    fs.mkdirSync(fakeHome, { recursive: true });
+
+    execFileSync(process.execPath, [bundlePath, "init", "--scope", "global"], {
+      cwd: workspaceRoot,
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, SIBYL_HOME: sibylHome },
+    });
+
+    const globalHooksPath = path.join(fakeHome, ".agents", "hooks.json");
+    expect(fs.existsSync(globalHooksPath)).toBe(true);
+    const globalHooks = JSON.parse(fs.readFileSync(globalHooksPath, "utf8"));
+    expect(globalHooks["sibyl-guard"].SessionStart[0].command).toContain("hook --harness auto");
+    expect(globalHooks["sibyl-guard"].PreToolUse[0].matcher).toBe(
+      "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit"
+    );
+    expect(
+      fs.existsSync(path.join(fakeHome, ".agents", "skills", "sibyl", "scripts", "sibyl.mjs"))
+    ).toBe(true);
+    expect(fs.existsSync(path.join(fakeHome, ".claude"))).toBe(false);
+    expect(fs.existsSync(path.join(fakeHome, ".gemini"))).toBe(false);
   });
 });
