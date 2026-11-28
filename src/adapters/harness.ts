@@ -1,7 +1,7 @@
 import path from "node:path";
 import { loadConfig } from "../core/config.js";
 import { resolveWorkspaceRoot, toForwardSlashes } from "../core/paths.js";
-import { evaluateCommand, evaluateFileWrite, type PolicyDecision } from "../policy/analyzer.js";
+import { evaluateCommand, type PolicyDecision } from "../policy/analyzer.js";
 
 export type HarnessKind = "antigravity" | "claude" | "generic";
 
@@ -216,32 +216,6 @@ export function handleHookPayload(
           : "";
     const decision = evaluateCommand({
       commandLine: cmd,
-      cwd,
-      workspaceRoot,
-      config,
-      runtimePath,
-    });
-    return mapDecisionToHarness(decision, harness, eventName);
-  }
-
-  // File write / edit tools
-  if (
-    normalizedTool === "write_file" ||
-    normalizedTool === "edit_file" ||
-    normalizedTool === "write" ||
-    normalizedTool === "edit" ||
-    normalizedTool === "multiedit"
-  ) {
-    const targetPath =
-      typeof toolArgs.Path === "string"
-        ? toolArgs.Path
-        : typeof toolArgs.file_path === "string"
-          ? toolArgs.file_path
-          : typeof toolArgs.path === "string"
-            ? toolArgs.path
-            : "";
-    const decision = evaluateFileWrite({
-      targetPath,
       cwd,
       workspaceRoot,
       config,

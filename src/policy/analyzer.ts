@@ -1,8 +1,6 @@
 import path from "node:path";
 import type { SibylConfig } from "../core/config.js";
 import {
-  getProtectedPaths,
-  isPathInside,
   matchesDirectDeletePattern,
   normalizeForCompare,
   toForwardSlashes,
@@ -68,32 +66,6 @@ const INLINE_DESTRUCTIVE_REGEXES: RegExp[] = [
   /\bFileUtils\.(rm|rm_rf|rm_r)\b/i,
   /(?:^|[;&|]\s*)(rm|del|erase|rd|rmdir|Remove-Item)\b/i,
 ];
-
-const MUTATING_VERBS = new Set([
-  ...SIMPLE_DELETE_VERBS,
-  ...COMPLEX_ONLY_DELETE_VERBS,
-  "mv",
-  "move",
-  "move-item",
-  "mi",
-  "cp",
-  "copy",
-  "copy-item",
-  "tee",
-  "sed",
-  "truncate",
-  "chmod",
-  "chown",
-  "attrib",
-  "set-content",
-  "add-content",
-  "out-file",
-  "clear-content",
-  "sc",
-  "ac",
-  "touch",
-  "git",
-]);
 
 const SAFE_POSIX_DELETE_FLAGS = new Set([
   "-f",
@@ -177,120 +149,6 @@ function unwrapShellWrapper(segment: ParsedSegment): { verbLower: string; inline
     }
   }
   return { verbLower: v };
-}
-
-function tokenReferencesProtectedPath(
-  tokenValue: string,
-  cwd: string,
-  protectedPaths: string[]
-): boolean {
-  if (!tokenValue || tokenValue.startsWith("-")) {
-    return false;
-  }
-  const trimmed = tokenValue.trim();
-  if (!trimmed) {
-    return false;
-  }
-
-  // Exact or resolved path match against protected paths (inside or ancestor deletion)
-  const resolved = path.resolve(cwd, trimmed);
-  for (const prot of protectedPaths) {
-    if (isPathInside(resolved, prot) || isPathInside(prot, resolved)) {
-      return true;
-    }
-  }
-
-  // Also catch substring references inside inline scripts or redirection targets
-  const normToken = toForwardSlashes(trimmed).toLowerCase();
-  for (const prot of protectedPaths) {
-    const normProt = toForwardSlashes(prot).toLowerCase();
-    const protBase = path.posix.basename(normProt);
-    if (normToken.includes(normProt)) {
-      return true;
-    }
-    if (
-      (protBase === ".sibyl-trash" ||
-        protBase === ".sibyl.json" ||
-        protBase === "sibyl.mjs" ||
-        protBase === "hooks.json") &&
-      normToken.includes(protBase)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function commandTouchesProtectedPaths(
-  segments: ParsedSegment[],
-  rawCommand: string,
-  cwd: string,
-  protectedPaths: string[],
-  runtimePath: string
-): boolean {
-  const lowerRaw = rawCommand.toLowerCase();
-  const hasMutationHint =
-    segments.some(
-      (seg) =>
-        MUTATING_VERBS.has(seg.verbLower) ||
-        seg.hasRedirection ||
-        INLINE_SCRIPT_RUNNERS.has(seg.verbLower)
-    ) ||
-    />/.test(rawCommand);
-
-  if (!hasMutationHint) {
-    return false;
-  }
-
-  for (const seg of segments) {
-    // Allow valid standalone sibyl CLI execution referencing sibyl.mjs itself
-    if (!seg.hasRedirection && segments.length === 1) {
-      const sibylCheck = isSibylInvocation(seg, runtimePath);
-      if (sibylCheck.isSibyl) {
-        // Still block if sibyl trash tries to trash a protected path
-        if (sibylCheck.subcommand === "trash") {
-          for (const arg of sibylCheck.args) {
-            if (tokenReferencesProtectedPath(arg.value, cwd, protectedPaths)) {
-              return true;
-            }
-          }
-        }
-        return false;
-      }
-    }
-
-    for (const tok of seg.tokens.slice(1)) {
-      if (tokenReferencesProtectedPath(tok.value, cwd, protectedPaths)) {
-        return true;
-      }
-    }
-  }
-
-  // Fallback raw substring check for redirection like `echo '{}' > .agents/hooks.json`
-  for (const prot of protectedPaths) {
-    const base = path.basename(prot).toLowerCase();
-    const normProt = toForwardSlashes(prot).toLowerCase();
-    if (
-      (lowerRaw.includes(normProt) ||
-        (base !== "sibyl" &&
-          (base === ".sibyl-trash" ||
-            base === ".sibyl.json" ||
-            base === "sibyl.mjs" ||
-            base === "hooks.json") &&
-          lowerRaw.includes(base))) &&
-      (/>/.test(rawCommand) ||
-        segments.some(
-          (s) =>
-            MUTATING_VERBS.has(s.verbLower) ||
-            INLINE_SCRIPT_RUNNERS.has(s.verbLower)
-        ))
-    ) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
 function parseSimpleDeleteTargets(
@@ -442,19 +300,7 @@ export function evaluateCommand(params: {
     return { action: "allow" };
   }
 
-  const protectedPaths = getProtectedPaths(workspaceRoot, config, runtimePath);
-
-  // 1. Self-protection check across all segments
-  if (commandTouchesProtectedPaths(parsed.segments, commandLine, cwd, protectedPaths, runtimePath)) {
-    return {
-      action: config.selfProtectPolicy,
-      category: "self-protection",
-      reason:
-        "Sibyl protection: modifying or deleting the trash directory, .sibyl.json, hooks, or Sibyl runtime scripts is blocked.",
-    };
-  }
-
-  // 2. Standalone Sibyl CLI invocation check
+  // 1. Standalone Sibyl CLI invocation check
   if (!parsed.isCompound && !parsed.hasAnyRedirection && !parsed.hasAnySubshell && parsed.segments.length === 1) {
     const sibylCheck = isSibylInvocation(parsed.segments[0], runtimePath);
     if (sibylCheck.isSibyl) {
@@ -483,7 +329,7 @@ export function evaluateCommand(params: {
     }
   }
 
-  // 3. Simple standalone delete command -> allow if whitelisted, otherwise rewrite to sibyl trash
+  // 2. Simple standalone delete command -> allow if whitelisted, otherwise rewrite to sibyl trash
   if (
     !parsed.isCompound &&
     !parsed.hasAnyRedirection &&
@@ -495,19 +341,6 @@ export function evaluateCommand(params: {
       const simple = parseSimpleDeleteTargets(seg);
       if (simple.valid) {
         const resolvedTargets = simple.targets.map((t) => path.resolve(cwd, t));
-        for (const target of resolvedTargets) {
-          for (const prot of protectedPaths) {
-            if (isPathInside(target, prot) || isPathInside(prot, target)) {
-              return {
-                action: config.selfProtectPolicy,
-                category: "self-protection",
-                reason:
-                  "Sibyl protection: refusing to delete protected Sibyl configuration, hooks, or trash directory.",
-              };
-            }
-          }
-        }
-
         const allWhitelisted = resolvedTargets.every((t) =>
           matchesDirectDeletePattern(t, workspaceRoot, config.allowDirectDeletePatterns)
         );
@@ -526,7 +359,7 @@ export function evaluateCommand(params: {
     }
   }
 
-  // 4. Complex / compound / indirect / inline script deletion check
+  // 3. Complex / compound / indirect / inline script deletion check
   const rtForward = toForwardSlashes(runtimePath);
   for (const seg of parsed.segments) {
     if (SIMPLE_DELETE_VERBS.has(seg.verbLower) || COMPLEX_ONLY_DELETE_VERBS.has(seg.verbLower)) {
@@ -586,7 +419,7 @@ export function evaluateCommand(params: {
     };
   }
 
-  // 5. Destructive Git operations check
+  // 4. Destructive Git operations check
   for (const seg of parsed.segments) {
     const gitReason = detectGitDestructive(seg);
     if (gitReason) {
@@ -601,30 +434,5 @@ export function evaluateCommand(params: {
     }
   }
 
-  return { action: "allow" };
-}
-
-export function evaluateFileWrite(params: {
-  targetPath: string;
-  cwd: string;
-  workspaceRoot: string;
-  config: SibylConfig;
-  runtimePath: string;
-}): PolicyDecision {
-  const { targetPath, cwd, workspaceRoot, config, runtimePath } = params;
-  if (!targetPath || !targetPath.trim()) {
-    return { action: "allow" };
-  }
-  const resolved = path.resolve(cwd, targetPath);
-  const protectedPaths = getProtectedPaths(workspaceRoot, config, runtimePath);
-  for (const prot of protectedPaths) {
-    if (isPathInside(resolved, prot)) {
-      return {
-        action: config.selfProtectPolicy,
-        category: "self-protection",
-        reason: `Sibyl protection: direct agent modification of protected path "${resolved}" is blocked.`,
-      };
-    }
-  }
   return { action: "allow" };
 }

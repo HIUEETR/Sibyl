@@ -2,14 +2,14 @@ English | [简体中文](./README.zh-CN.md)
 
 # Sibyl
 
-**Sibyl** is a universal **Skill + Rule + Hook + Single-File CLI / MCP** safe-deletion trash system designed for Agent Harnesses. It replaces accidental permanent file deletions with recoverable trash moves, blocks compound commands and inline script bypasses, protects its own configuration and trash directory from tampering, and provides autonomous quota-gated cleanup built for unattended long-running tasks.
+**Sibyl** is a universal **Skill + Rule + Hook + Single-File CLI / MCP** safe-deletion trash system designed for Agent Harnesses. It replaces accidental permanent file deletions with recoverable trash moves, blocks compound commands and inline script bypasses, and provides autonomous quota-gated cleanup built for unattended long-running tasks.
 
 ## Background & Defense-in-Depth
 
 Agent Harnesses run with broad filesystem and shell privileges on local machines. A single misplaced `rm -rf`, glob typo, inline script deletion, or destructive `git reset --hard` can wipe valuable files and uncommitted work. Sibyl layers four complementary defenses while keeping long unattended workflows uninterrupted:
 
 1. **Guidance Layer (Rule + `SessionStart` + `SKILL.md`)**: `SKILL.md` activates **only** when the user explicitly triggers `/sibyl`, guiding the model to initialize hooks and rules in the current project. During daily work, installed always-on rules and `SessionStart` / `PreToolUse` hooks enforce safety automatically without misfiring the skill.
-2. **Interception Layer (`PreToolUse` Hook)**: Simple standalone delete commands (`rm`, `rmdir`, `unlink`, `del`, `erase`, `rd`, `Remove-Item`, `ri`) are automatically rewritten to `sibyl trash`. Complex compound commands, globs or variable expansions, `find -delete`, `xargs rm`, inline script deletes (`python -c`, `node -e`, `pwsh -Command`), destructive Git commands, and tamper attempts return actionable `deny` guidance so the model can self-recover without blocking on human prompts.
+2. **Interception Layer (`PreToolUse` Hook)**: Simple standalone delete commands (`rm`, `rmdir`, `unlink`, `del`, `erase`, `rd`, `Remove-Item`, `ri`) are automatically rewritten to `sibyl trash`. Complex compound commands, globs or variable expansions, `find -delete`, `xargs rm`, inline script deletes (`python -c`, `node -e`, `pwsh -Command`), and destructive Git commands return actionable `deny` guidance so the model can self-recover without blocking on human prompts.
 3. **Isolated Storage Layer (Trash Engine)**: Defaults to unified workspace trash routing — targets both inside and outside the workspace are moved into `<workspace>/.sibyl-trash` (auto-creating an internal `.gitignore` with `*` on first use without modifying your root `.gitignore`). Switch `trashMode` to `"global"` or `"custom"` in config if you prefer a shared or custom trash path.
 4. **Autonomous Cleanup Layer (`purge`)**: Enforces three code-level guardrails — permanent deletion unlocks only when total trash size exceeds `maxBytes` (`1 GiB` default), strictly skips entries inside the cool-down period (`24h` default), and removes the oldest expired entries FIFO until usage drops to the safety watermark (`50%` / `512 MiB` default).
 
@@ -17,7 +17,6 @@ Agent Harnesses run with broad filesystem and shell privileges on local machines
 
 - **Unattended-First**: No interactive `force_ask` / `ask` confirmation popups by default, keeping long autonomous tasks moving smoothly.
 - **Symlink & Cross-Drive Safe**: Uses `lstat` so symlinks and Windows directory junctions are moved as links only without dereferencing or deleting targets. Cross-drive `EXDEV` moves fall back to verified recursive copy and safe source cleanup.
-- **Self-Protection**: Guards both Shell commands and file-edit tools (`write_file`, `edit_file`, `Write`, `Edit`, `MultiEdit`) against modifying or deleting `.sibyl-trash`, `.sibyl.json`, `hooks.json`, or `sibyl.mjs`.
 - **Single-File Zero Runtime Dependencies**: CLI, Hook adapters, `init` installer, and stdio MCP server all bundle into `skills/sibyl/scripts/sibyl.mjs` (Node >= 18).
 
 ## Quick Start
@@ -102,7 +101,6 @@ Sibyl merges built-in defaults, `~/.sibyl/config.json` (or `$SIBYL_HOME/config.j
 | `allowDirectDeletePatterns` | `[]` | Optional workspace-only glob whitelist for direct deletion (disabled by default) |
 | `purgePolicy` | `"autonomous"` | `"autonomous"`, `"ask"`, or `"deny"` |
 | `gitDestructivePolicy` | `"deny"` | `"deny"`, `"ask"`, or `"allow"` |
-| `selfProtectPolicy` | `"deny"` | `"deny"` or `"ask"` |
 
 ## Development & Verification
 

@@ -2,14 +2,14 @@
 
 # Sibyl
 
-**Sibyl** 是一个通用的 **Skill + Rule + Hook + 单文件 CLI / MCP** 防误删安全垃圾桶系统，面向 Agent Harness 设计。它通过将高危永久删除替换为可恢复的垃圾桶移动、拦截复合命令与内联脚本绕过、保护自身配置与垃圾桶不被篡改，并提供面向无人值守长任务的自治配额清理机制，避免代理在执行过程中意外丢失本地文件或未提交代码。
+**Sibyl** 是一个通用的 **Skill + Rule + Hook + 单文件 CLI / MCP** 防误删安全垃圾桶系统，面向 Agent Harness 设计。它通过将高危永久删除替换为可恢复的垃圾桶移动、拦截复合命令与内联脚本绕过，并提供面向无人值守长任务的自治配额清理机制，避免代理在执行过程中意外丢失本地文件或未提交代码。
 
 ## 设计背景与纵深防护
 
 Agent Harness 通常在本地电脑拥有较高的文件系统与 Shell 权限。一次误判的 `rm -rf`、通配符失误、内联脚本删除或破坏性 `git reset --hard`，都可能导致数据永久损失。Sibyl 采用四层协同架构，同时兼顾长任务无人值守运行不被弹窗阻塞：
 
 1. **引导层（Rule + `SessionStart` + `SKILL.md`）**：`SKILL.md` 默认仅在用户主动输入 `/sibyl` 时唤醒，引导模型自动完成当前项目的 Hook 与 Rule 初始化；日常任务中由已安装的常驻规则与 `SessionStart` / `PreToolUse` Hook 自动兜底，不会在普通对话中误触发技能。
-2. **拦截层（`PreToolUse` Hook）**：简单明确的单一删除命令（`rm`、`rmdir`、`unlink`、`del`、`erase`、`rd`、`Remove-Item`、`ri`）会自动改写为 `sibyl trash`；复杂复合命令、通配符或变量删除、`find -delete`、`xargs rm`、内联脚本删除（`python -c`、`node -e`、`pwsh -Command` 等）、破坏性 Git 操作以及自保护越权操作，统一返回附带可执行替代方案的 `deny`，让模型自行纠偏而无需人工介入挂起。
+2. **拦截层（`PreToolUse` Hook）**：简单明确的单一删除命令（`rm`、`rmdir`、`unlink`、`del`、`erase`、`rd`、`Remove-Item`、`ri`）会自动改写为 `sibyl trash`；复杂复合命令、通配符或变量删除、`find -delete`、`xargs rm`、内联脚本删除（`python -c`、`node -e`、`pwsh -Command` 等）以及破坏性 Git 操作，统一返回附带可执行替代方案的 `deny`，让模型自行纠偏而无需人工介入挂起。
 3. **隔离存储层（垃圾桶引擎）**：默认采用统一工作区垃圾桶策略，无论是工作区内还是工作区外的删除目标，均默认移入当前 `<workspace>/.sibyl-trash`（首次创建时自动在内部写入内容为 `*` 的 `.gitignore`，不污染项目根 `.gitignore`）；如需改为全局统一目录或自定义路径，可在配置中将 `trashMode` 设为 `"global"` 或 `"custom"`。
 4. **自治安全清理层（`purge`）**：受代码级三重护栏约束——仅当总占用超过 `maxBytes`（默认 `1 GiB`）时解锁，严格跳过冷静期（默认 `24` 小时）内的新增条目，并按先进先出（FIFO）顺序永久清理最老的过期条目，直至总占用回落至安全水位线（默认 `50%`，即 `512 MiB`）。
 
@@ -17,7 +17,6 @@ Agent Harness 通常在本地电脑拥有较高的文件系统与 Shell 权限�
 
 - **无人值守优先**：默认不触发交互式 `force_ask` / `ask` 审核弹窗，确保长时间自动化任务流畅推进。
 - **软链接与跨盘安全**：全程使用 `lstat` 识别符号链接与 Windows 目录联接，只移走链接本身，绝不穿透破坏原目标内容；跨盘出现 `EXDEV` 时自动回退为保留软链接的递归复制、完整性校验与源路径清理。
-- **防篡改自保护**：同时拦截 Shell 命令与文件写/改工具（`write_file`、`edit_file`、`Write`、`Edit`、`MultiEdit`），禁止模型修改或删除 `.sibyl-trash`、`.sibyl.json`、`hooks.json` 与 `sibyl.mjs`。
 - **单文件零运行时依赖**：CLI、Hook 适配器、`init` 安装器与 stdio MCP Server 全部打包为 `skills/sibyl/scripts/sibyl.mjs`（支持 Node >= 18）。
 
 ## 快速开始
@@ -102,7 +101,6 @@ Sibyl 按优先级合并内置默认值、`~/.sibyl/config.json`（或 `$SIBYL_H
 | `allowDirectDeletePatterns` | `[]`                  | 工作区内可选直删 glob 白名单（默认关闭）               |
 | `purgePolicy`               | `"autonomous"`        | 可选`"autonomous"`、`"ask"` 或 `"deny"`          |
 | `gitDestructivePolicy`      | `"deny"`              | 可选`"deny"`、`"ask"` 或 `"allow"`               |
-| `selfProtectPolicy`         | `"deny"`              | 可选`"deny"` 或 `"ask"`                            |
 
 ## 开发与验证
 

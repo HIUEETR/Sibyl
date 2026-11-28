@@ -69,7 +69,7 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
     expect(rewriteJson.overwrite?.CommandLine).toContain("trash --from-hook");
     expect(rewriteJson.overwrite?.CommandLine).toContain('"obsolete.txt"');
 
-    const denyWriteRes = runBundle(["hook"], {
+    const allowWriteRes = runBundle(["hook"], {
       cwd: workspaceRoot,
       env,
       input: JSON.stringify({
@@ -82,9 +82,9 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
         },
       }),
     });
-    expect(denyWriteRes.status).toBe(0);
-    const denyWriteJson = JSON.parse(denyWriteRes.stdout);
-    expect(denyWriteJson.decision).toBe("deny");
+    expect(allowWriteRes.status).toBe(0);
+    const allowWriteJson = JSON.parse(allowWriteRes.stdout);
+    expect(allowWriteJson.decision).toBe("allow");
   });
 
   it("handles Claude Code SessionStart and PreToolUse hook contracts", () => {
@@ -118,7 +118,7 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
     expect(rewriteJson.hookSpecificOutput?.permissionDecision).toBe("allow");
     expect(rewriteJson.hookSpecificOutput?.updatedInput?.command).toContain("trash --from-hook");
 
-    const denyEditRes = runBundle(["hook"], {
+    const allowEditRes = runBundle(["hook"], {
       cwd: workspaceRoot,
       env,
       input: JSON.stringify({
@@ -128,9 +128,9 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
         tool_input: { file_path: ".agents/hooks.json" },
       }),
     });
-    expect(denyEditRes.status).toBe(0);
-    const denyEditJson = JSON.parse(denyEditRes.stdout);
-    expect(denyEditJson.hookSpecificOutput?.permissionDecision).toBe("deny");
+    expect(allowEditRes.status).toBe(0);
+    const allowEditJson = JSON.parse(allowEditRes.stdout);
+    expect(allowEditJson.hookSpecificOutput?.permissionDecision).toBe("allow");
   });
 
   it("serves stdio MCP JSON-RPC tools end-to-end without bypass flags on sibyl_purge", async () => {
@@ -288,9 +288,7 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
     expect(agyHooks["existing-hook"]).toBeDefined();
     expect(agyHooks["sibyl-guard"]).toBeDefined();
     expect(agyHooks["sibyl-guard"].SessionStart[0].command).toContain("hook --harness auto");
-    expect(agyHooks["sibyl-guard"].PreToolUse[0].matcher).toBe(
-      "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit"
-    );
+    expect(agyHooks["sibyl-guard"].PreToolUse[0].matcher).toBe("run_command|Bash");
 
     expect(
       fs.readFileSync(path.join(workspaceRoot, ".claude", "settings.json"), "utf8")
@@ -334,9 +332,7 @@ describe("bundled sibyl.mjs: harness hooks, MCP server, and init installer", () 
     expect(fs.existsSync(globalHooksPath)).toBe(true);
     const globalHooks = JSON.parse(fs.readFileSync(globalHooksPath, "utf8"));
     expect(globalHooks["sibyl-guard"].SessionStart[0].command).toContain("hook --harness auto");
-    expect(globalHooks["sibyl-guard"].PreToolUse[0].matcher).toBe(
-      "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit"
-    );
+    expect(globalHooks["sibyl-guard"].PreToolUse[0].matcher).toBe("run_command|Bash");
     expect(
       fs.existsSync(path.join(fakeHome, ".agents", "skills", "sibyl", "scripts", "sibyl.mjs"))
     ).toBe(true);

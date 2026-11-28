@@ -57,4 +57,3 @@ Assuming `<sibyl>` is `node "<path-to-this-skill>/scripts/sibyl.mjs"` (or use th
 
 - **Complex/compound delete denied** (e.g., `cd dir && rm -rf *.log`, `find -delete`, or inline script): resolve concrete paths first, then pass explicit paths to `<sibyl> trash -- <path1> <path2>`.
 - **Destructive Git operation denied** (`git clean -f`, `git reset --hard`, `git checkout -- <path>`, `git restore <path>`): move untracked files with `<sibyl> trash` or back up tracked changes with `git stash push -u -m "sibyl-backup"`.
-- **Self-protection denied**: never edit or delete `.sibyl-trash`, `.sibyl.json`, `hooks.json`, or `sibyl.mjs`.

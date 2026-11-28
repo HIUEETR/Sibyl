@@ -108,7 +108,7 @@ function installHooks(
     ],
     PreToolUse: [
       {
-        matcher: "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit",
+        matcher: "run_command|Bash",
         hooks: [
           {
             type: "command",

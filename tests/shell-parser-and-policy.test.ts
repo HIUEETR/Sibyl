@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, type SibylConfig } from "../src/core/config.js";
-import { evaluateCommand, evaluateFileWrite } from "../src/policy/analyzer.js";
+import { evaluateCommand } from "../src/policy/analyzer.js";
 
 describe("shell parser and policy analyzer", () => {
   let tmpRoot: string;
@@ -96,72 +96,12 @@ describe("shell parser and policy analyzer", () => {
     expect(evalCmd("git restore --staged src/index.ts").action).toBe("allow");
   });
 
-  it("enforces self-protection on shell commands and file write tools", () => {
-    expect(evalCmd("rm -rf .sibyl-trash").action).toBe("deny");
-    expect(evalCmd("rm -rf .agents").action).toBe("deny");
-    expect(evalCmd("echo '{}' > .sibyl.json").action).toBe("deny");
-    expect(evalCmd(`del "${path.join(sibylHome, "config.json")}"`).action).toBe("deny");
-
-    const cfg = { ...DEFAULT_CONFIG };
-    expect(
-      evaluateFileWrite({
-        targetPath: ".sibyl.json",
-        cwd: workspaceRoot,
-        workspaceRoot,
-        config: cfg,
-        runtimePath,
-      }).action
-    ).toBe("deny");
-
-    expect(
-      evaluateFileWrite({
-        targetPath: ".agents/hooks.json",
-        cwd: workspaceRoot,
-        workspaceRoot,
-        config: cfg,
-        runtimePath,
-      }).action
-    ).toBe("deny");
-
-    expect(
-      evaluateFileWrite({
-        targetPath: ".claude/settings.json",
-        cwd: workspaceRoot,
-        workspaceRoot,
-        config: cfg,
-        runtimePath,
-      }).action
-    ).toBe("allow");
-
-    expect(
-      evaluateFileWrite({
-        targetPath: path.join(os.homedir(), ".agents", "hooks.json"),
-        cwd: workspaceRoot,
-        workspaceRoot,
-        config: cfg,
-        runtimePath,
-      }).action
-    ).toBe("deny");
-
-    expect(
-      evaluateFileWrite({
-        targetPath: runtimePath,
-        cwd: workspaceRoot,
-        workspaceRoot,
-        config: cfg,
-        runtimePath,
-      }).action
-    ).toBe("deny");
-
-    expect(
-      evaluateFileWrite({
-        targetPath: "src/app.ts",
-        cwd: workspaceRoot,
-        workspaceRoot,
-        config: cfg,
-        runtimePath,
-      }).action
-    ).toBe("allow");
+  it("does not block Sibyl config/hook edits or git worktree removal", () => {
+    expect(evalCmd("rm -rf .agents").action).toBe("rewrite");
+    expect(evalCmd("echo '{}' > .sibyl.json").action).toBe("allow");
+    expect(evalCmd("git worktree remove .").action).toBe("allow");
+    expect(evalCmd(`git worktree remove --force "${workspaceRoot}"`).action).toBe("allow");
+    expect(evalCmd(`rm -rf "${workspaceRoot}"`).action).toBe("rewrite");
   });
 
   it("allows standard autonomous sibyl purge while denying agent bypass flags", () => {

@@ -24,13 +24,11 @@ var DEFAULT_CONFIG = {
   coolDownHours: 24,
   allowDirectDeletePatterns: [],
   purgePolicy: "autonomous",
-  gitDestructivePolicy: "deny",
-  selfProtectPolicy: "deny"
+  gitDestructivePolicy: "deny"
 };
 var TRASH_MODES = /* @__PURE__ */ new Set(["workspace", "workspace-first", "global", "custom"]);
 var PURGE_POLICIES = /* @__PURE__ */ new Set(["autonomous", "ask", "deny"]);
 var GIT_POLICIES = /* @__PURE__ */ new Set(["deny", "ask", "allow"]);
-var SELF_PROTECT_POLICIES = /* @__PURE__ */ new Set(["deny", "ask"]);
 function getSibylHome() {
   const envHome = process.env.SIBYL_HOME?.trim();
   if (envHome) {
@@ -109,9 +107,6 @@ function mergeConfigLayer(base, layer) {
   }
   if (typeof layer.gitDestructivePolicy === "string" && GIT_POLICIES.has(layer.gitDestructivePolicy)) {
     next.gitDestructivePolicy = layer.gitDestructivePolicy;
-  }
-  if (typeof layer.selfProtectPolicy === "string" && SELF_PROTECT_POLICIES.has(layer.selfProtectPolicy)) {
-    next.selfProtectPolicy = layer.selfProtectPolicy;
   }
   return next;
 }
@@ -235,38 +230,6 @@ function getCandidateTrashRoots(workspaceRoot, config) {
   return roots;
 }
 __name(getCandidateTrashRoots, "getCandidateTrashRoots");
-function getProtectedPaths(workspaceRoot, config, runtimePath) {
-  const resolvedWs = path2.resolve(workspaceRoot);
-  const sibylHome = getSibylHome();
-  const home = os2.homedir();
-  const list = [
-    getWorkspaceTrashRoot(resolvedWs, config),
-    sibylHome,
-    path2.join(resolvedWs, ".sibyl.json"),
-    path2.join(sibylHome, "config.json"),
-    path2.join(resolvedWs, ".agents", "hooks.json"),
-    path2.join(resolvedWs, ".agents", "skills", "sibyl"),
-    path2.join(home, ".agents", "hooks.json"),
-    path2.join(home, ".agents", "skills", "sibyl")
-  ];
-  if (config.customTrashDir) {
-    list.push(path2.resolve(expandHome(config.customTrashDir)));
-  }
-  if (runtimePath) {
-    list.push(path2.resolve(runtimePath));
-  }
-  const seen = /* @__PURE__ */ new Set();
-  const unique = [];
-  for (const item of list) {
-    const key = normalizeForCompare(item);
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(item);
-    }
-  }
-  return unique;
-}
-__name(getProtectedPaths, "getProtectedPaths");
 function globToRegExp(pattern) {
   const normalized = toForwardSlashes(pattern.trim());
   let regexStr = "^";
@@ -618,31 +581,6 @@ var INLINE_DESTRUCTIVE_REGEXES = [
   /\bFileUtils\.(rm|rm_rf|rm_r)\b/i,
   /(?:^|[;&|]\s*)(rm|del|erase|rd|rmdir|Remove-Item)\b/i
 ];
-var MUTATING_VERBS = /* @__PURE__ */ new Set([
-  ...SIMPLE_DELETE_VERBS,
-  ...COMPLEX_ONLY_DELETE_VERBS,
-  "mv",
-  "move",
-  "move-item",
-  "mi",
-  "cp",
-  "copy",
-  "copy-item",
-  "tee",
-  "sed",
-  "truncate",
-  "chmod",
-  "chown",
-  "attrib",
-  "set-content",
-  "add-content",
-  "out-file",
-  "clear-content",
-  "sc",
-  "ac",
-  "touch",
-  "git"
-]);
 var SAFE_POSIX_DELETE_FLAGS = /* @__PURE__ */ new Set([
   "-f",
   "-r",
@@ -713,74 +651,6 @@ function unwrapShellWrapper(segment) {
   return { verbLower: v };
 }
 __name(unwrapShellWrapper, "unwrapShellWrapper");
-function tokenReferencesProtectedPath(tokenValue, cwd, protectedPaths) {
-  if (!tokenValue || tokenValue.startsWith("-")) {
-    return false;
-  }
-  const trimmed = tokenValue.trim();
-  if (!trimmed) {
-    return false;
-  }
-  const resolved = path3.resolve(cwd, trimmed);
-  for (const prot of protectedPaths) {
-    if (isPathInside(resolved, prot) || isPathInside(prot, resolved)) {
-      return true;
-    }
-  }
-  const normToken = toForwardSlashes(trimmed).toLowerCase();
-  for (const prot of protectedPaths) {
-    const normProt = toForwardSlashes(prot).toLowerCase();
-    const protBase = path3.posix.basename(normProt);
-    if (normToken.includes(normProt)) {
-      return true;
-    }
-    if ((protBase === ".sibyl-trash" || protBase === ".sibyl.json" || protBase === "sibyl.mjs" || protBase === "hooks.json") && normToken.includes(protBase)) {
-      return true;
-    }
-  }
-  return false;
-}
-__name(tokenReferencesProtectedPath, "tokenReferencesProtectedPath");
-function commandTouchesProtectedPaths(segments, rawCommand, cwd, protectedPaths, runtimePath) {
-  const lowerRaw = rawCommand.toLowerCase();
-  const hasMutationHint = segments.some(
-    (seg) => MUTATING_VERBS.has(seg.verbLower) || seg.hasRedirection || INLINE_SCRIPT_RUNNERS.has(seg.verbLower)
-  ) || />/.test(rawCommand);
-  if (!hasMutationHint) {
-    return false;
-  }
-  for (const seg of segments) {
-    if (!seg.hasRedirection && segments.length === 1) {
-      const sibylCheck = isSibylInvocation(seg, runtimePath);
-      if (sibylCheck.isSibyl) {
-        if (sibylCheck.subcommand === "trash") {
-          for (const arg of sibylCheck.args) {
-            if (tokenReferencesProtectedPath(arg.value, cwd, protectedPaths)) {
-              return true;
-            }
-          }
-        }
-        return false;
-      }
-    }
-    for (const tok of seg.tokens.slice(1)) {
-      if (tokenReferencesProtectedPath(tok.value, cwd, protectedPaths)) {
-        return true;
-      }
-    }
-  }
-  for (const prot of protectedPaths) {
-    const base = path3.basename(prot).toLowerCase();
-    const normProt = toForwardSlashes(prot).toLowerCase();
-    if ((lowerRaw.includes(normProt) || base !== "sibyl" && (base === ".sibyl-trash" || base === ".sibyl.json" || base === "sibyl.mjs" || base === "hooks.json") && lowerRaw.includes(base)) && (/>/.test(rawCommand) || segments.some(
-      (s) => MUTATING_VERBS.has(s.verbLower) || INLINE_SCRIPT_RUNNERS.has(s.verbLower)
-    ))) {
-      return true;
-    }
-  }
-  return false;
-}
-__name(commandTouchesProtectedPaths, "commandTouchesProtectedPaths");
 function parseSimpleDeleteTargets(segment) {
   const verb = segment.verbLower;
   if (!SIMPLE_DELETE_VERBS.has(verb)) {
@@ -898,14 +768,6 @@ function evaluateCommand(params) {
   if (parsed.segments.length === 0) {
     return { action: "allow" };
   }
-  const protectedPaths = getProtectedPaths(workspaceRoot, config, runtimePath);
-  if (commandTouchesProtectedPaths(parsed.segments, commandLine, cwd, protectedPaths, runtimePath)) {
-    return {
-      action: config.selfProtectPolicy,
-      category: "self-protection",
-      reason: "Sibyl protection: modifying or deleting the trash directory, .sibyl.json, hooks, or Sibyl runtime scripts is blocked."
-    };
-  }
   if (!parsed.isCompound && !parsed.hasAnyRedirection && !parsed.hasAnySubshell && parsed.segments.length === 1) {
     const sibylCheck = isSibylInvocation(parsed.segments[0], runtimePath);
     if (sibylCheck.isSibyl) {
@@ -938,17 +800,6 @@ function evaluateCommand(params) {
       const simple = parseSimpleDeleteTargets(seg);
       if (simple.valid) {
         const resolvedTargets = simple.targets.map((t) => path3.resolve(cwd, t));
-        for (const target of resolvedTargets) {
-          for (const prot of protectedPaths) {
-            if (isPathInside(target, prot) || isPathInside(prot, target)) {
-              return {
-                action: config.selfProtectPolicy,
-                category: "self-protection",
-                reason: "Sibyl protection: refusing to delete protected Sibyl configuration, hooks, or trash directory."
-              };
-            }
-          }
-        }
         const allWhitelisted = resolvedTargets.every(
           (t) => matchesDirectDeletePattern(t, workspaceRoot, config.allowDirectDeletePatterns)
         );
@@ -1029,25 +880,6 @@ function evaluateCommand(params) {
   return { action: "allow" };
 }
 __name(evaluateCommand, "evaluateCommand");
-function evaluateFileWrite(params) {
-  const { targetPath, cwd, workspaceRoot, config, runtimePath } = params;
-  if (!targetPath || !targetPath.trim()) {
-    return { action: "allow" };
-  }
-  const resolved = path3.resolve(cwd, targetPath);
-  const protectedPaths = getProtectedPaths(workspaceRoot, config, runtimePath);
-  for (const prot of protectedPaths) {
-    if (isPathInside(resolved, prot)) {
-      return {
-        action: config.selfProtectPolicy,
-        category: "self-protection",
-        reason: `Sibyl protection: direct agent modification of protected path "${resolved}" is blocked.`
-      };
-    }
-  }
-  return { action: "allow" };
-}
-__name(evaluateFileWrite, "evaluateFileWrite");
 
 // src/adapters/harness.ts
 function detectHarness(payload, explicit) {
@@ -1218,17 +1050,6 @@ function handleHookPayload(payload, options) {
     const cmd = typeof toolArgs.CommandLine === "string" ? toolArgs.CommandLine : typeof toolArgs.command === "string" ? toolArgs.command : "";
     const decision = evaluateCommand({
       commandLine: cmd,
-      cwd,
-      workspaceRoot,
-      config,
-      runtimePath
-    });
-    return mapDecisionToHarness(decision, harness, eventName);
-  }
-  if (normalizedTool === "write_file" || normalizedTool === "edit_file" || normalizedTool === "write" || normalizedTool === "edit" || normalizedTool === "multiedit") {
-    const targetPath = typeof toolArgs.Path === "string" ? toolArgs.Path : typeof toolArgs.file_path === "string" ? toolArgs.file_path : typeof toolArgs.path === "string" ? toolArgs.path : "";
-    const decision = evaluateFileWrite({
-      targetPath,
       cwd,
       workspaceRoot,
       config,
@@ -2076,7 +1897,7 @@ function installHooks(hooksJsonPath, runtimeScriptPath) {
     ],
     PreToolUse: [
       {
-        matcher: "run_command|write_file|edit_file|Bash|Write|Edit|MultiEdit",
+        matcher: "run_command|Bash",
         hooks: [
           {
             type: "command",

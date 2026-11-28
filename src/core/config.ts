@@ -5,7 +5,6 @@ import path from "node:path";
 export type TrashMode = "workspace" | "global" | "custom";
 export type PurgePolicy = "autonomous" | "ask" | "deny";
 export type GitDestructivePolicy = "deny" | "ask" | "allow";
-export type SelfProtectPolicy = "deny" | "ask";
 
 export interface SibylConfig {
   trashMode: TrashMode;
@@ -17,7 +16,6 @@ export interface SibylConfig {
   allowDirectDeletePatterns: string[];
   purgePolicy: PurgePolicy;
   gitDestructivePolicy: GitDestructivePolicy;
-  selfProtectPolicy: SelfProtectPolicy;
 }
 
 export const DEFAULT_CONFIG: SibylConfig = {
@@ -29,13 +27,11 @@ export const DEFAULT_CONFIG: SibylConfig = {
   allowDirectDeletePatterns: [],
   purgePolicy: "autonomous",
   gitDestructivePolicy: "deny",
-  selfProtectPolicy: "deny",
 };
 
 const TRASH_MODES: ReadonlySet<string> = new Set(["workspace", "workspace-first", "global", "custom"]);
 const PURGE_POLICIES: ReadonlySet<string> = new Set(["autonomous", "ask", "deny"]);
 const GIT_POLICIES: ReadonlySet<string> = new Set(["deny", "ask", "allow"]);
-const SELF_PROTECT_POLICIES: ReadonlySet<string> = new Set(["deny", "ask"]);
 
 export function getSibylHome(): string {
   const envHome = process.env.SIBYL_HOME?.trim();
@@ -118,9 +114,6 @@ function mergeConfigLayer(base: SibylConfig, layer?: Record<string, unknown>): S
   }
   if (typeof layer.gitDestructivePolicy === "string" && GIT_POLICIES.has(layer.gitDestructivePolicy)) {
     next.gitDestructivePolicy = layer.gitDestructivePolicy as GitDestructivePolicy;
-  }
-  if (typeof layer.selfProtectPolicy === "string" && SELF_PROTECT_POLICIES.has(layer.selfProtectPolicy)) {
-    next.selfProtectPolicy = layer.selfProtectPolicy as SelfProtectPolicy;
   }
 
   return next;

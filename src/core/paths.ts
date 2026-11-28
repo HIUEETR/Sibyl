@@ -121,42 +121,6 @@ export function getCandidateTrashRoots(workspaceRoot: string, config: SibylConfi
   return roots;
 }
 
-export function getProtectedPaths(
-  workspaceRoot: string,
-  config: SibylConfig,
-  runtimePath?: string
-): string[] {
-  const resolvedWs = path.resolve(workspaceRoot);
-  const sibylHome = getSibylHome();
-  const home = os.homedir();
-  const list = [
-    getWorkspaceTrashRoot(resolvedWs, config),
-    sibylHome,
-    path.join(resolvedWs, ".sibyl.json"),
-    path.join(sibylHome, "config.json"),
-    path.join(resolvedWs, ".agents", "hooks.json"),
-    path.join(resolvedWs, ".agents", "skills", "sibyl"),
-    path.join(home, ".agents", "hooks.json"),
-    path.join(home, ".agents", "skills", "sibyl"),
-  ];
-  if (config.customTrashDir) {
-    list.push(path.resolve(expandHome(config.customTrashDir)));
-  }
-  if (runtimePath) {
-    list.push(path.resolve(runtimePath));
-  }
-  const seen = new Set<string>();
-  const unique: string[] = [];
-  for (const item of list) {
-    const key = normalizeForCompare(item);
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(item);
-    }
-  }
-  return unique;
-}
-
 function globToRegExp(pattern: string): RegExp {
   const normalized = toForwardSlashes(pattern.trim());
   let regexStr = "^";
